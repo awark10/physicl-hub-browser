@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.20
+
+- Backplates has categories like Materials: Exterior Scene (the existing backplates) and Backyard Garden (new Hub folder).
+
 ## 1.2.19
 
 - Add Day Light replaces the lighting already in the scene instead of adding a second system: before the merge it deletes every Daylight system (Compass, Daylight), every VRaySun and every VRay dome light. The new lights keep their package names (Compass001 > Daylight001 > Sun001, sky).

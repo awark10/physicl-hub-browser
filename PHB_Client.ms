@@ -131,7 +131,11 @@ struct PHB_KHClient (
     -- (read from the Hub at load time), or a list mixing such parent folderIds (strings) and fixed
     -- entries #(label, folderId); fixed entries come after the subfolders.
     libraries = #(
-        #("Backplates", "3d1e8a52-c530-4db5-b1af-7306c9a820d7"), -- Library > Backplates > Exterior scene Backplates
+        -- Categories like Materials: Library > Backplates > Exterior scene Backplates, and the
+        -- Backyard Garden folder (library 92b69bfe-...)
+        #("Backplates", undefined, #(
+            #("Exterior Scene", "3d1e8a52-c530-4db5-b1af-7306c9a820d7"),
+            #("Backyard Garden", "a126e370-b77f-461f-9963-26e9c6f6bee7"))),
         #("Decals", "20f6b229-9912-4f83-b55f-55c30aef8a92"),      -- Library > Decals
         -- Three folders under the same parent (1b736021-...)
         #("Models", undefined, #(
