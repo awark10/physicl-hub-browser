@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.21
+
+- Add Render preset PUB takes its file from the Hub card "PUB_Preset" (tools folder Ext1), like EXTR takes it from "EXT_Preset". The card date refreshes the cached preset, so the fixed PUB preset (Environment Map = None) reaches everyone; before, the button looked for a card "Render preset PUB" that does not exist and kept the old cached file.
+
 ## 1.2.20
 
 - Backplates has categories like Materials: Exterior Scene (the existing backplates) and Backyard Garden (new Hub folder).
