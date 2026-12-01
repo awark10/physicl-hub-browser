@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.21
+## 1.2.22
 
 - A card whose Download Link is a bare .max file (not a zip) is imported too: the download is recognised by its first bytes (.max = OLE compound file, zip = "PK") and stored in the package folder under the card title. Anything else gives a clear error instead of "Could not unpack". Tested on Building Parts STR0381, STR0281 (163 MB), STR0331, STR0391.
 
