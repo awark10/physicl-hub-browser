@@ -602,6 +602,32 @@ struct PHB_KHClient (
         local dir = base + "\\"
         if doesDirectoryExist dir do return dir
         if not (downloadDrive fileId zip) do return undefined
+        -- The card's file can also be a bare .max (no zip, no textures): 3ds Max scenes are OLE
+        -- compound files (D0 CF 11 E0), zips start with "PK". A .max goes into the package folder
+        -- under the card title, so the import finds it like a zipped one.
+        local fs, head = #(), stored = false
+        try (
+            fs = (dotNetClass "System.IO.File").OpenRead zip
+            head = #(fs.ReadByte(), fs.ReadByte(), fs.ReadByte(), fs.ReadByte())
+            fs.Close()
+        ) catch (try (fs.Close()) catch ())
+        if head.count == 4 and head[1] == 0xD0 and head[2] == 0xCF and head[3] == 0x11 and head[4] == 0xE0 do (
+            try (
+                makeDir dir all:true
+                (dotNetClass "System.IO.File").Move zip (dir + (safeName title) + ".max")
+                stored = true
+            ) catch (
+                lastError = "Could not store the .max file: " + (getCurrentException())
+                try ((dotNetClass "System.IO.Directory").Delete dir true) catch ()
+                try (deleteFile zip) catch ()
+            )
+            return (if stored then dir else undefined)
+        )
+        if not (head.count == 4 and head[1] == 0x50 and head[2] == 0x4B) do (
+            lastError = "The card's file is neither a zip nor a .max file."
+            try (deleteFile zip) catch ()
+            return undefined
+        )
         try (
             (dotNetClass "System.IO.Compression.ZipFile").ExtractToDirectory zip dir
             deleteFile zip
