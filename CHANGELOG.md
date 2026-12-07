@@ -2,7 +2,8 @@
 
 ## 1.2.23
 
-- New sidebar library "ambientCG": ~2000 CC0 materials read live from the ambientcg.com API (no login, no Hub cards), in categories taken from the asset names (Bricks, Concrete, Wood...). Thumbnails are loaded per category; search covers them too. IMPORT SELECTED downloads the 2K JPG set (cached) and builds a Physical Material by the spec: maps D, N (DirectX normal via Normal Bump), R, M, H, Blur 0.1, displacement 0.005, IOR 1.5. It goes onto the selected objects with a UVW Map (box) of the real size from ambientCG (1 x 1 m if unknown), or into the active Material Editor slot when nothing is selected; textures are copied next to the scene like any import.
+- New sidebar library "ambientCG": ~2000 CC0 materials read live from the ambientcg.com API (no login, no Hub cards), in categories taken from the asset names (Bricks, Concrete, Wood...). Thumbnails are loaded per category; search covers them too. IMPORT SELECTED downloads the 2K JPG set (cached) and builds a Physical Material by the spec: maps D, N (DirectX normal via Normal Bump), R, M, H, Blur 0.1, displacement 0.005, IOR 1.5. It goes onto the selected objects with a UVW Map (box) of the real size from ambientCG (1 x 1 m if unknown), or, with nothing selected, onto a new 4096 x 4096 mm plane at the origin; textures are copied next to the scene like any import.
+- Package cache limit: downloaded packages (Hub zips/.max and ambientCG texture sets) are kept under 2 GB (cacheLimitMB in PHB_Client.ms); past it the least recently used ones are deleted. Imported textures live next to the scene, so a deleted package is just downloaded again when needed.
 
 ## 1.2.22
 

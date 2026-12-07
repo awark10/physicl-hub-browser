@@ -593,6 +593,47 @@ struct PHB_KHClient (
     -- later openings read only the local file.
     -- Card titles may contain characters Windows does not allow in file names ("Dark Red / Brown Brick")
     fn safeName title = (dotNetClass "System.Text.RegularExpressions.Regex").Replace title "[\\\\/:*?\"<>|]" "_",
+    -- Package cache limit: downloaded packages (Hub zips/.max, ambientCG texture sets) live in
+    -- <cache>\packages. Every use marks its folder as just used; when the folder grows past
+    -- cacheLimitMB the least recently used packages are deleted (never the one in use). Imported
+    -- textures are copied next to the scene, so a deleted package only means a new download later.
+    cacheLimitMB = 2048,
+    fn dirSize d = (
+        local total = 0
+        try (for f in ((dotNetObject "System.IO.DirectoryInfo" d).GetFiles "*.*" (dotNetClass "System.IO.SearchOption").AllDirectories) do total += f.Length) catch ()
+        total
+    ),
+    fn prunePackages keep:"" = (
+        -- Locals declared up front ("Bad free thunk", see downloadMany)
+        local root = cacheDir + "packages", dirs = #(), total = 0, limit, s, oldest, oi, k
+        if not doesDirectoryExist root do return 0
+        for d in ((dotNetObject "System.IO.DirectoryInfo" root).GetDirectories()) do (
+            s = dirSize d.FullName
+            total += s
+            append dirs #(d.FullName, d.LastWriteTimeUtc.Ticks, s)
+        )
+        limit = cacheLimitMB * 1048576.0
+        k = 0
+        while total > limit and dirs.count > 0 do (
+            oi = 0
+            for i = 1 to dirs.count do
+                if (dirs[i][1] + "\\") != keep and dirs[i][1] != keep and (oi == 0 or dirs[i][2] < dirs[oi][2]) do oi = i
+            if oi == 0 then dirs = #() else (
+                oldest = dirs[oi]
+                try ((dotNetClass "System.IO.Directory").Delete oldest[1] true; total -= oldest[3]; k += 1) catch ()
+                deleteItem dirs oi
+            )
+        )
+        if k > 0 do format "Physicl Hub Browser: cache over % MB, removed % old package(s)\n" cacheLimitMB k
+        k
+    ),
+    -- Marks a package folder as just used and keeps the cache under its limit; returns dir
+    fn usePackage dir = (
+        try ((dotNetClass "System.IO.Directory").SetLastWriteTimeUtc dir ((dotNetClass "System.DateTime").UtcNow)) catch ()
+        try (prunePackages keep:dir) catch ()
+        dir
+    ),
+
     fn previewPath title fileId = cacheDir + "thumbs\\" + (safeName title) + "_" + (safeName fileId) + ".png",
 
     -- ============================
@@ -682,7 +723,7 @@ struct PHB_KHClient (
         local zip = base + ".zip"
         local dir = base + "\\"
         local ok = false
-        if doesDirectoryExist dir do return dir
+        if doesDirectoryExist dir do return (usePackage dir)
         makeDir (cacheDir + "packages") all:true
         if not (downloadUrl ("https://ambientcg.com/get?file=" + id + "_" + ambientRes + ".zip") zip) do return undefined
         try (
@@ -694,7 +735,7 @@ struct PHB_KHClient (
             try ((dotNetClass "System.IO.Directory").Delete dir true) catch ()
             try (deleteFile zip) catch ()
         )
-        if ok then dir else undefined
+        if ok then (usePackage dir) else undefined
     ),
 
     fn previewUrl fileId = (
@@ -710,7 +751,7 @@ struct PHB_KHClient (
         if stamp != undefined and stamp != "" do base += "_" + stamp
         local zip = base + ".zip"
         local dir = base + "\\"
-        if doesDirectoryExist dir do return dir
+        if doesDirectoryExist dir do return (usePackage dir)
         if not (downloadDrive fileId zip) do return undefined
         -- The card's file can also be a bare .max (no zip, no textures): 3ds Max scenes are OLE
         -- compound files (D0 CF 11 E0), zips start with "PK". A .max goes into the package folder
@@ -731,7 +772,7 @@ struct PHB_KHClient (
                 try ((dotNetClass "System.IO.Directory").Delete dir true) catch ()
                 try (deleteFile zip) catch ()
             )
-            return (if stored then dir else undefined)
+            return (if stored then (usePackage dir) else undefined)
         )
         if not (head.count == 4 and head[1] == 0x50 and head[2] == 0x4B) do (
             lastError = "The card's file is neither a zip nor a .max file."
@@ -741,7 +782,7 @@ struct PHB_KHClient (
         try (
             (dotNetClass "System.IO.Compression.ZipFile").ExtractToDirectory zip dir
             deleteFile zip
-            dir
+            usePackage dir
         ) catch (
             lastError = "Could not unpack " + (filenameFromPath zip) + ": " + (getCurrentException())
             try ((dotNetClass "System.IO.Directory").Delete dir true) catch ()

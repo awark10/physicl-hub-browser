@@ -117,11 +117,11 @@ fn PHB_mmToUnits mm = (try (units.decodeValue ((mm as string) + "mm")) catch (mm
 -- An ambientCG item: downloads its 2K JPG set, builds a Physical Material by the spec (maps D, N, R,
 -- M, H, Blur 0.1, displacement 0.005, IOR 1.5) and gives it to the selected objects with a UVW Map
 -- (box) of the material's real size (1 x 1 m when ambientCG has none). With no geometry selected
--- it goes into the active Material Editor slot. Textures are copied next to the scene like any import.
+-- a 4096 x 4096 mm plane is created at the origin and gets it. Textures are copied next to the scene.
 fn PHB_importAmbient item = (
     local id = PHB_kh.ambientId item[3]
     local title = item[1]
-    local dir, files, mapD, mapN, mapR, mapM, mapH, gl, m, nb, geo, wMM, hMM, tm, up, ax, uv, tex, msg
+    local dir, files, mapD, mapN, mapR, mapM, mapH, gl, m, nb, geo, planeObj, wMM, hMM, tm, up, ax, uv, tex, msg
     if maxFilePath == "" do
         return PHB_importFailed title "Please save the scene first: textures are copied next to the .max file."
     progressStart ("Downloading " + title + " from ambientCG...")
@@ -171,6 +171,13 @@ fn PHB_importAmbient item = (
     )
     geo = #()
     for o in selection where (superClassOf o) == GeometryClass do append geo o
+    -- Nothing selected: a 4096 x 4096 mm plane at the origin carries the material
+    planeObj = undefined
+    if geo.count == 0 do (
+        planeObj = Plane name:(uniqueName (id + "_")) length:(PHB_mmToUnits 4096) width:(PHB_mmToUnits 4096) \
+            lengthsegs:1 widthsegs:1 pos:[0,0,0]
+        append geo planeObj
+    )
     for o in geo do (
         o.material = m
         -- the texture height runs along world Z: give it to whichever local gizmo axis points up
@@ -183,16 +190,18 @@ fn PHB_importAmbient item = (
             2: uv.length = PHB_mmToUnits hMM
             3: uv.height = PHB_mmToUnits hMM
         )
+        -- the plane lies flat: the texture height runs along its length (local Y)
+        if o == planeObj do (uv.width = PHB_mmToUnits wMM; uv.length = PHB_mmToUnits hMM)
         addModifier o uv
     )
-    if geo.count == 0 do meditMaterials[activeMeditSlot] = m
+    select geo
     tex = PHB_localizeTextures geo dir extraMats:#(m)
     format "Physicl Hub Browser: imported ambientCG % (% objects)\n" id geo.count
 
     msg = "Imported: " + title + " (ambientCG, CC0)\nPhysical Material, " + tex[1] as string + " textures, " + \
         (wMM as integer) as string + " x " + (hMM as integer) as string + " mm\n"
-    msg += (if geo.count > 0 then ("Assigned to " + geo.count as string + " selected object(s) with a UVW Map (box).") \
-        else ("Nothing was selected: the material is in Material Editor slot " + activeMeditSlot as string + "."))
+    msg += (if planeObj == undefined then ("Assigned to " + geo.count as string + " selected object(s) with a UVW Map (box).") \
+        else ("Nothing was selected: a 4096 x 4096 mm plane " + planeObj.name + " was created with the material."))
     if tex[2].count > 0 do (
         msg += "\n\nThese textures were not found:\n"
         for t in tex[2] do msg += t + "\n"
