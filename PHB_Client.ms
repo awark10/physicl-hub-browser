@@ -597,7 +597,7 @@ struct PHB_KHClient (
     -- <cache>\packages. Every use marks its folder as just used; when the folder grows past
     -- cacheLimitMB the least recently used packages are deleted (never the one in use). Imported
     -- textures are copied next to the scene, so a deleted package only means a new download later.
-    cacheLimitMB = 2048,
+    cacheLimitMB = 5120,
     fn dirSize d = (
         local total = 0
         try (for f in ((dotNetObject "System.IO.DirectoryInfo" d).GetFiles "*.*" (dotNetClass "System.IO.SearchOption").AllDirectories) do total += f.Length) catch ()
