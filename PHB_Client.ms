@@ -643,7 +643,7 @@ struct PHB_KHClient (
     -- call has a timeout and a clear error.
     -- ============================
     ambientApi = "https://ambientcg.com/api/v3/assets",
-    ambientRes = "2K-JPG", -- texture set downloaded on import (2048 px JPG, ~30 MB per material)
+    ambientRes = "4K-PNG", -- texture set downloaded on import (4096 px PNG by the spec, ~100-250 MB per material)
 
     fn isAmbient i = (
         i != undefined and i >= 1 and i <= libraries.count and libraries[i].count >= 2 and libraries[i][2] == #ambientcg

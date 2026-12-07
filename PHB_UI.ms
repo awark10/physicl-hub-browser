@@ -103,7 +103,7 @@ fn PHB_ambientBitmap f slot linear:false = (
     t
 )
 
--- First file of the set whose name ends in _<suffix> (Bricks076C_2K-JPG_Color.jpg), or undefined
+-- First file of the set whose name ends in _<suffix> (Bricks076C_4K-PNG_Color.png), or undefined
 fn PHB_ambientMap files suffix = (
     local found = undefined
     for f in files while found == undefined do
@@ -111,10 +111,25 @@ fn PHB_ambientMap files suffix = (
     found
 )
 
+-- The set's map for one spec slot, renamed in the package to <id>_<slot>.<ext> (Asphalt017_R.png),
+-- so the copies next to the scene carry the spec names. suffixes are ambientCG's (Roughness, ...).
+fn PHB_ambientSlot dir files id suffixes slot = (
+    local f = undefined
+    local target
+    for x in files while f == undefined do
+        if stricmp (getFilenameFile x) (id + "_" + slot) == 0 do f = x
+    for sfx in suffixes while f == undefined do f = PHB_ambientMap files sfx
+    if f != undefined and stricmp (getFilenameFile f) (id + "_" + slot) != 0 do (
+        target = dir + id + "_" + slot + (getFilenameType f)
+        if renameFile f target do f = target
+    )
+    f
+)
+
 -- Millimetres in system units
 fn PHB_mmToUnits mm = (try (units.decodeValue ((mm as string) + "mm")) catch (mm))
 
--- An ambientCG item: downloads its 2K JPG set, builds a Physical Material by the spec (maps D, N, R,
+-- An ambientCG item: downloads its 4K PNG set (maps renamed <id>_D/N/R/M/H.png), builds a Physical Material by the spec (maps D, N, R,
 -- M, H, Blur 0.1, displacement 0.005, IOR 1.5) and gives it to the selected objects with a UVW Map
 -- (box) of the material's real size (1 x 1 m when ambientCG has none). With no geometry selected
 -- a 4096 x 4096 mm plane is created at the origin and gets it. Textures are copied next to the scene.
@@ -130,17 +145,14 @@ fn PHB_importAmbient item = (
     if dir == undefined do return PHB_importFailed title PHB_kh.lastError
     files = #()
     for f in (PHB_kh.findFiles dir "*.*") do append files f
-    mapD = PHB_ambientMap files "Color"
+    mapD = PHB_ambientSlot dir files id #("Color") "D"
     if mapD == undefined do return PHB_importFailed title "The ambientCG set has no Color map."
-    mapN = PHB_ambientMap files "NormalDX"
-    gl = false
-    if mapN == undefined do (
-        mapN = PHB_ambientMap files "NormalGL"
-        gl = mapN != undefined
-    )
-    mapR = PHB_ambientMap files "Roughness"
-    mapM = PHB_ambientMap files "Metalness"
-    mapH = PHB_ambientMap files "Displacement"
+    -- an OpenGL normal map is used only when the set has no DirectX one
+    gl = (PHB_ambientMap files "NormalDX") == undefined and (PHB_ambientMap files "NormalGL") != undefined
+    mapN = PHB_ambientSlot dir files id #("NormalDX", "NormalGL") "N"
+    mapR = PHB_ambientSlot dir files id #("Roughness") "R"
+    mapM = PHB_ambientSlot dir files id #("Metalness") "M"
+    mapH = PHB_ambientSlot dir files id #("Displacement") "H"
 
     m = PhysicalMaterial name:id
     m.base_weight = 1.0
