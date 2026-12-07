@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.23
+
+- New sidebar library "ambientCG": ~2000 CC0 materials read live from the ambientcg.com API (no login, no Hub cards), in categories taken from the asset names (Bricks, Concrete, Wood...). Thumbnails are loaded per category; search covers them too. IMPORT SELECTED downloads the 2K JPG set (cached) and builds a Physical Material by the spec: maps D, N (DirectX normal via Normal Bump), R, M, H, Blur 0.1, displacement 0.005, IOR 1.5. It goes onto the selected objects with a UVW Map (box) of the real size from ambientCG (1 x 1 m if unknown), or into the active Material Editor slot when nothing is selected; textures are copied next to the scene like any import.
+
 ## 1.2.22
 
 - A card whose Download Link is a bare .max file (not a zip) is imported too: the download is recognised by its first bytes (.max = OLE compound file, zip = "PK") and stored in the package folder under the card title. Anything else gives a clear error instead of "Could not unpack". Tested on Building Parts STR0381, STR0281 (163 MB), STR0331, STR0391.

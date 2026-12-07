@@ -73,4 +73,4 @@ is left as it is and can be removed by hand.
 
 ## Version
 
-v1.2.22 — see [CHANGELOG.md](CHANGELOG.md).
+v1.2.23 — see [CHANGELOG.md](CHANGELOG.md).

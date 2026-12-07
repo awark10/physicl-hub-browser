@@ -146,7 +146,9 @@ struct PHB_KHClient (
         -- under another parent (d2e8adc1-...), added after them
         #("Materials", undefined, #(
             "5cb26050-1de7-4edc-8f18-917ae1b81e64",
-            #("Floor", "5cd7399c-3cf9-4c61-a49a-9ecbe2ea44c0")))
+            #("Floor", "5cd7399c-3cf9-4c61-a49a-9ecbe2ea44c0"))),
+        -- Live from ambientcg.com (CC0 materials, public API, no Hub cards): see AMBIENTCG below
+        #("ambientCG", #ambientcg)
     ),
     -- Top bar buttons: #(caption, item name, Drive id of the package zip[, #preset or #script]). A button with
     -- a Drive id imports that package like a Hub card (merge + textures); with #preset the zip holds
@@ -591,8 +593,116 @@ struct PHB_KHClient (
     -- later openings read only the local file.
     -- Card titles may contain characters Windows does not allow in file names ("Dark Red / Brown Brick")
     fn safeName title = (dotNetClass "System.Text.RegularExpressions.Regex").Replace title "[\\\\/:*?\"<>|]" "_",
-    fn previewPath title fileId = cacheDir + "thumbs\\" + (safeName title) + "_" + fileId + ".png",
-    fn previewUrl fileId = "https://drive.google.com/thumbnail?id=" + fileId + "&sz=w320",
+    fn previewPath title fileId = cacheDir + "thumbs\\" + (safeName title) + "_" + (safeName fileId) + ".png",
+
+    -- ============================
+    -- AMBIENTCG (ambientcg.com): the "ambientCG" library is read live from its public API, no
+    -- login and no Hub cards. Its items use "acg:<assetId>" as preview and package id. All assets
+    -- are CC0 (free for commercial use, no credit needed). The API is run by one person, so every
+    -- call has a timeout and a clear error.
+    -- ============================
+    ambientApi = "https://ambientcg.com/api/v3/assets",
+    ambientRes = "2K-JPG", -- texture set downloaded on import (2048 px JPG, ~30 MB per material)
+
+    fn isAmbient i = (
+        i != undefined and i >= 1 and i <= libraries.count and libraries[i].count >= 2 and libraries[i][2] == #ambientcg
+    ),
+
+    -- "acg:Bricks076C" -> "Bricks076C"; undefined for Drive ids
+    fn ambientId fileId = (
+        if classOf fileId == String and fileId.count > 4 and (substring fileId 1 4) == "acg:" then substring fileId 5 -1 else undefined
+    ),
+
+    -- Category from the asset id: "PavingStones036" -> "Paving Stones"
+    fn ambientCategory id = (
+        local rx = dotNetClass "System.Text.RegularExpressions.Regex"
+        local m = rx.Match id "^[A-Za-z]+?(?=[0-9]|$)"
+        local s = if m.Success and m.Value != "" then m.Value else id
+        rx.Replace s "(?<=[a-z])(?=[A-Z])" " "
+    ),
+
+    -- Every material: #(#ok, items, categories) | #(#error, #(), #())
+    -- item = #(assetId, "acg:<id>", "acg:<id>", category index, "", #(widthCm, heightCm))
+    -- categories = #(#(name, #ambientcg), ...) sorted by name
+    fn fetchAmbient = (
+        -- Locals declared up front ("Bad free thunk", see downloadMany)
+        local found = #(), names = #(), items = #()
+        local offset = 0, total = 1, failed = false
+        local js, t, root, raw, list, a, id, d, w, h, cat
+        lastError = ""
+        try (
+            js = dotNetObject "System.Web.Script.Serialization.JavaScriptSerializer"
+            js.MaxJsonLength = 2147483647
+            while offset < total and not failed do (
+                t = dl.GetStringAsync (ambientApi + "?type=material&sort=alphabet&limit=500&offset=" + (offset as string) + "&include=dimensions")
+                if not (t.Wait 30000) then (
+                    lastError = "ambientcg.com did not answer within 30 s."
+                    failed = true
+                ) else (
+                    root = js.DeserializeObject t.Result
+                    total = root.Item["totalResults"]
+                    raw = root.Item["assets"]
+                    list = if classOf raw == Array then raw else (for i = 0 to raw.Length - 1 collect raw.GetValue i)
+                    if list.count == 0 do total = 0
+                    for a in list do (
+                        id = a.Item["id"]
+                        w = 0
+                        h = 0
+                        if a.ContainsKey "dimensions" do (
+                            d = a.Item["dimensions"]
+                            if d != undefined do (
+                                if d.ContainsKey "width" do w = d.Item["width"]
+                                if d.ContainsKey "height" do h = d.Item["height"]
+                            )
+                        )
+                        cat = ambientCategory id
+                        appendIfUnique names cat
+                        append found #(id, cat, w, h)
+                    )
+                    offset += list.count
+                )
+            )
+        ) catch (
+            lastError = "ambientcg.com: " + (getCurrentException())
+            failed = true
+        )
+        if failed or found.count == 0 do (
+            if lastError == "" do lastError = "ambientcg.com returned no materials."
+            return #(#error, #(), #())
+        )
+        sort names
+        for f in found do
+            append items #(f[1], "acg:" + f[1], "acg:" + f[1], findItem names f[2], "", #(f[3], f[4]))
+        #(#ok, items, (for n in names collect #(n, #ambientcg)))
+    ),
+
+    -- Downloads and unpacks the texture set of an asset (cached); the folder, or undefined
+    fn getAmbientPackage id = (
+        local base = cacheDir + "packages\\acg_" + (safeName id) + "_" + ambientRes
+        local zip = base + ".zip"
+        local dir = base + "\\"
+        local ok = false
+        if doesDirectoryExist dir do return dir
+        makeDir (cacheDir + "packages") all:true
+        if not (downloadUrl ("https://ambientcg.com/get?file=" + id + "_" + ambientRes + ".zip") zip) do return undefined
+        try (
+            (dotNetClass "System.IO.Compression.ZipFile").ExtractToDirectory zip dir
+            deleteFile zip
+            ok = true
+        ) catch (
+            lastError = "Could not unpack " + (filenameFromPath zip) + ": " + (getCurrentException())
+            try ((dotNetClass "System.IO.Directory").Delete dir true) catch ()
+            try (deleteFile zip) catch ()
+        )
+        if ok then dir else undefined
+    ),
+
+    fn previewUrl fileId = (
+        local a = ambientId fileId
+        if a != undefined then
+            "https://acg-media.struffelproductions.com/file/ambientCG-Web/media/thumbnail/256-JPG-242424/" + a + ".jpg"
+        else "https://drive.google.com/thumbnail?id=" + fileId + "&sz=w320"
+    ),
 
     -- Downloads and unpacks the background package; returns the folder or undefined
     fn getPackage title fileId stamp:"" = (

@@ -2,7 +2,7 @@
 -- Evaluated at global scope by the macroScript (PhysiclHubBrowser.mcr); needs PHB_Client.ms loaded first.
 
 -- Shown in the dialog title; bumped with every change (keep the installer's version in step)
-global PHB_version = "1.2.22"
+global PHB_version = "1.2.23"
 
 global PHB_kh
 global PHB_items = #() -- #(title, previewFileId, packageFileId)
@@ -24,7 +24,7 @@ if PHB_catLists == undefined do PHB_catLists = #()
 -- Categories of library i: read from the Hub if it has a category parent folder (Materials),
 -- otherwise its fixed list (Models), empty for the others
 fn PHB_categoriesFor i = (
-    if PHB_kh.categoryParentOf i != undefined and PHB_catLists[i] != undefined \
+    if (PHB_kh.categoryParentOf i != undefined or PHB_kh.isAmbient i) and PHB_catLists[i] != undefined \
         then PHB_catLists[i] else PHB_kh.categoriesOf i
 )
 fn PHB_libCategories = PHB_categoriesFor PHB_library
@@ -36,7 +36,7 @@ fn PHB_libCategories = PHB_categoriesFor PHB_library
 -- Copies every bitmap the merged objects use into <scene folder>\textures\ as
 -- <sceneName>-<original file name> and relinks the maps to the copies.
 -- Returns #(number of textures copied, names of textures not found)
-fn PHB_localizeTextures objs packageDir = (
+fn PHB_localizeTextures objs packageDir extraMats:#() = (
     local dstDir = maxFilePath + "textures\\"
     if not doesDirectoryExist dstDir do makeDir dstDir
     local sceneName = getFilenameFile maxFileName
@@ -48,6 +48,7 @@ fn PHB_localizeTextures objs packageDir = (
 
     local mats = #()
     for o in objs where o.material != undefined do appendIfUnique mats o.material
+    for m in extraMats where m != undefined do appendIfUnique mats m -- e.g. a material put into the Material Editor
 
     for mat in mats do (
         for map in (getClassInstances BitmapTexture target:mat) where map.filename != undefined and map.filename != "" do (
@@ -89,6 +90,117 @@ fn PHB_importFailed title reason = (
     false
 )
 
+-- ============================
+-- ambientCG material import
+-- ============================
+
+-- Bitmap node named after its spec slot (D, N, R, M, H), Blur 0.1; data maps read linear
+fn PHB_ambientBitmap f slot linear:false = (
+    local t = Bitmaptexture fileName:f name:slot
+    if linear do (try (t.bitmap = openBitmap f gamma:1.0) catch ())
+    t.coords.realWorldScale = false
+    t.coords.blur = 0.1
+    t
+)
+
+-- First file of the set whose name ends in _<suffix> (Bricks076C_2K-JPG_Color.jpg), or undefined
+fn PHB_ambientMap files suffix = (
+    local found = undefined
+    for f in files while found == undefined do
+        if matchPattern (getFilenameFile f) pattern:("*_" + suffix) do found = f
+    found
+)
+
+-- Millimetres in system units
+fn PHB_mmToUnits mm = (try (units.decodeValue ((mm as string) + "mm")) catch (mm))
+
+-- An ambientCG item: downloads its 2K JPG set, builds a Physical Material by the spec (maps D, N, R,
+-- M, H, Blur 0.1, displacement 0.005, IOR 1.5) and gives it to the selected objects with a UVW Map
+-- (box) of the material's real size (1 x 1 m when ambientCG has none). With no geometry selected
+-- it goes into the active Material Editor slot. Textures are copied next to the scene like any import.
+fn PHB_importAmbient item = (
+    local id = PHB_kh.ambientId item[3]
+    local title = item[1]
+    local dir, files, mapD, mapN, mapR, mapM, mapH, gl, m, nb, geo, wMM, hMM, tm, up, ax, uv, tex, msg
+    if maxFilePath == "" do
+        return PHB_importFailed title "Please save the scene first: textures are copied next to the .max file."
+    progressStart ("Downloading " + title + " from ambientCG...")
+    dir = PHB_kh.getAmbientPackage id
+    progressEnd()
+    if dir == undefined do return PHB_importFailed title PHB_kh.lastError
+    files = #()
+    for f in (PHB_kh.findFiles dir "*.*") do append files f
+    mapD = PHB_ambientMap files "Color"
+    if mapD == undefined do return PHB_importFailed title "The ambientCG set has no Color map."
+    mapN = PHB_ambientMap files "NormalDX"
+    gl = false
+    if mapN == undefined do (
+        mapN = PHB_ambientMap files "NormalGL"
+        gl = mapN != undefined
+    )
+    mapR = PHB_ambientMap files "Roughness"
+    mapM = PHB_ambientMap files "Metalness"
+    mapH = PHB_ambientMap files "Displacement"
+
+    m = PhysicalMaterial name:id
+    m.base_weight = 1.0
+    m.base_color_map = PHB_ambientBitmap mapD "D"
+    if mapR != undefined do (m.roughness_map = PHB_ambientBitmap mapR "R" linear:true; m.roughness_inv = false)
+    if mapM != undefined do m.metalness_map = PHB_ambientBitmap mapM "M" linear:true
+    if mapN != undefined do (
+        nb = Normal_Bump name:(id + "_NormalBump")
+        nb.normal_map = PHB_ambientBitmap mapN "N" linear:true
+        -- 3ds Max expects DirectX normals; an OpenGL map gets its green channel flipped
+        if gl do try (nb.flipgreen = true) catch ()
+        m.bump_map = nb
+        m.bump_map_amt = 1.0
+    )
+    if mapH != undefined do (
+        m.displacement_map = PHB_ambientBitmap mapH "H" linear:true
+        m.displacement_map_on = true
+        m.displacement_map_amt = 0.005
+    )
+    m.trans_ior = 1.5
+
+    -- Real size from ambientCG (cm), 1 x 1 m when unknown
+    wMM = 1000.0
+    hMM = 1000.0
+    if item.count >= 6 and classOf item[6] == Array do (
+        if item[6][1] > 0 do wMM = item[6][1] * 10.0
+        if item[6][2] > 0 do hMM = item[6][2] * 10.0
+    )
+    geo = #()
+    for o in selection where (superClassOf o) == GeometryClass do append geo o
+    for o in geo do (
+        o.material = m
+        -- the texture height runs along world Z: give it to whichever local gizmo axis points up
+        tm = o.objectTransform
+        up = #(abs (dot (normalize tm.row1) [0,0,1]), abs (dot (normalize tm.row2) [0,0,1]), abs (dot (normalize tm.row3) [0,0,1]))
+        ax = findItem up (amax up)
+        uv = Uvwmap maptype:4 width:(PHB_mmToUnits wMM) length:(PHB_mmToUnits wMM) height:(PHB_mmToUnits wMM)
+        case ax of (
+            1: uv.width = PHB_mmToUnits hMM
+            2: uv.length = PHB_mmToUnits hMM
+            3: uv.height = PHB_mmToUnits hMM
+        )
+        addModifier o uv
+    )
+    if geo.count == 0 do meditMaterials[activeMeditSlot] = m
+    tex = PHB_localizeTextures geo dir extraMats:#(m)
+    format "Physicl Hub Browser: imported ambientCG % (% objects)\n" id geo.count
+
+    msg = "Imported: " + title + " (ambientCG, CC0)\nPhysical Material, " + tex[1] as string + " textures, " + \
+        (wMM as integer) as string + " x " + (hMM as integer) as string + " mm\n"
+    msg += (if geo.count > 0 then ("Assigned to " + geo.count as string + " selected object(s) with a UVW Map (box).") \
+        else ("Nothing was selected: the material is in Material Editor slot " + activeMeditSlot as string + "."))
+    if tex[2].count > 0 do (
+        msg += "\n\nThese textures were not found:\n"
+        for t in tex[2] do msg += t + "\n"
+    )
+    messageBox msg title:"Physicl Hub Browser"
+    true
+)
+
 -- Add Day Light replaces the lighting already in the scene instead of adding a second system: deletes
 -- every Daylight system (Compass + DaylightAssemblyHead), every VRaySun and every VRay dome light
 -- (the sky). Helpers such as ROOM_LIGHT stay. Returns the number of deleted nodes.
@@ -108,6 +220,7 @@ fn PHB_removeDayLight = (
 -- runScript: the package's own setup script (*.ms) runs after the merge. Only top bar buttons
 -- marked #script in PHB_kh.tools (Add Day Light) do this; Hub cards never run scripts.
 fn PHB_importBackground item runScript:false = (
+    if PHB_kh.ambientId item[3] != undefined do return PHB_importAmbient item
     local title = item[1]
     if maxFilePath == "" do
         return PHB_importFailed title "Please save the scene first: textures are copied next to the .max file."
@@ -285,6 +398,22 @@ fn PHB_loadLibrary force:false = (
     local settings = PHB_kh.libraries[PHB_library] as string
     if not force and cached != undefined and cached.count >= 3 and cached[3] == settings do (
         PHB_items = cached[1]
+        return true
+    )
+    -- ambientCG: the whole material list and its categories from the ambientCG API
+    if PHB_kh.isAmbient PHB_library do (
+        progressStart "Loading ambientCG materials..."
+        local ar = PHB_kh.fetchAmbient()
+        progressEnd()
+        if ar[1] != #ok do (
+            messageBox ("Could not load ambientCG:\n" + PHB_kh.lastError) title:"Physicl Hub Browser"
+            return false
+        )
+        format "Physicl Hub Browser: ambientCG: % materials in % categories\n" ar[2].count ar[3].count
+        PHB_catLists[PHB_library] = ar[3]
+        PHB_items = ar[2]
+        PHB_disposeThumbs PHB_cache[PHB_library]
+        PHB_cache[PHB_library] = #(PHB_items, undefined, settings)
         return true
     )
     -- Categories from the subfolders of a parent folder, read again on every load/Refresh
@@ -489,15 +618,15 @@ rollout PHB_mainRollout "Physicl Hub Browser" width:1296 height:996
     -- (Re)creates the child nodes of library i from its categories; keeps the node's expanded state
     fn fillChildren node i = (
         -- Until the Hub categories are read, show none (a fixed one like Floor would get another index)
-        local cats = if PHB_kh.categoryParentOf i != undefined and PHB_catLists[i] == undefined \
-            then #() else PHB_categoriesFor i
+        local readsCats = PHB_kh.categoryParentOf i != undefined or PHB_kh.isAmbient i
+        local cats = if readsCats and PHB_catLists[i] == undefined then #() else PHB_categoriesFor i
         node.Nodes.Clear()
         for c = 1 to cats.count do (
             local child = node.Nodes.Add cats[c][1]
             child.Tag = (i as string) + "," + (c as string)
         )
         -- Materials reads its categories from the Hub on first load; mark it as expandable before that
-        local expandable = cats.count > 0 or PHB_kh.categoryParentOf i != undefined
+        local expandable = cats.count > 0 or readsCats
         node.Text = nodeText PHB_kh.libraries[i][1] expandable node.IsExpanded
     )
 
@@ -552,16 +681,33 @@ rollout PHB_mainRollout "Physicl Hub Browser" width:1296 height:996
         local items = #()
         local bmps = #()
         local captions = #()
+        -- ambientCG has ~2000 materials: its thumbnails are made per category when shown, and the
+        -- library itself (no category) shows none
+        local amb = PHB_kh.isAmbient PHB_library
+        local missing = #()
+        local p, bmp
         shown = #()
-        for i = 1 to thumbs.count do
-            if cat == 0 or PHB_items[i][4] == cat do append shown i
+        if not (amb and cat == 0) do
+            for i = 1 to thumbs.count do
+                if cat == 0 or PHB_items[i][4] == cat do append shown i
+        if amb do (
+            for i in shown do if thumbs[i] == undefined do append missing PHB_items[i]
+            if missing.count > 0 do PHB_downloadPreviews missing
+            for i in shown do if thumbs[i] == undefined do (
+                p = PHB_kh.previewPath PHB_items[i][1] PHB_items[i][2]
+                bmp = undefined
+                if doesFileExist p do bmp = try (makeThumb p) catch (undefined)
+                thumbs[i] = if bmp != undefined then bmp else grayThumb()
+            )
+        )
         for i in shown do (
             append items PHB_items[i]
             append bmps thumbs[i]
             append captions PHB_items[i][1]
         )
         fillGallery items bmps captions
-        lblStatus.text = (shown.count as string) + " items"
+        lblStatus.text = if amb and cat == 0 then ((PHB_items.count as string) + " materials: pick a category or search") \
+            else ((shown.count as string) + " items")
     )
 
     -- ============================
@@ -610,9 +756,13 @@ rollout PHB_mainRollout "Physicl Hub Browser" width:1296 height:996
     fn searchThumb lib idx = (
         local c = PHB_cache[lib]
         local item = c[1][idx]
-        if lib == PHB_library and thumbs.count == PHB_items.count do return thumbs[idx]
-        if classOf c[2] == Array and c[2].count == c[1].count and (c[2].count == 0 or c[2][1].Width == thumbW) do
-            return c[2][idx]
+        local t
+        -- ambientCG thumbnails are made lazily, so an entry can still be undefined
+        if lib == PHB_library and thumbs.count == PHB_items.count and thumbs[idx] != undefined do return thumbs[idx]
+        if classOf c[2] == Array and c[2].count == c[1].count do (
+            t = c[2][idx]
+            if t != undefined and t.Width == thumbW do return t
+        )
         if item[2] == undefined do return undefined
         local p = PHB_kh.previewPath item[1] item[2]
         if hasDictValue pool p then pool[p] else undefined
@@ -692,8 +842,14 @@ rollout PHB_mainRollout "Physicl Hub Browser" width:1296 height:996
         -- Thumbnails kept from an earlier opening are reused only if they are bitmaps of the
         -- current size (an older install kept an ImageList there, or another size)
         local reuse = cached != undefined and classOf cached[2] == Array and cached[2].count == PHB_items.count \
-            and (cached[2].count == 0 or cached[2][1].Width == thumbW)
-        if reuse then thumbs = cached[2] else (
+            and (cached[2].count == 0 or cached[2][1] == undefined or cached[2][1].Width == thumbW)
+        if reuse then thumbs = cached[2] else if PHB_kh.isAmbient PHB_library then (
+            -- ambientCG: empty slots, filled by showItems for the category on screen
+            PHB_disposeThumbs cached
+            thumbs = #()
+            thumbs[PHB_items.count] = undefined
+            if cached != undefined do cached[2] = thumbs
+        ) else (
             PHB_disposeThumbs cached
             thumbs = #()
             PHB_downloadPreviews PHB_items
