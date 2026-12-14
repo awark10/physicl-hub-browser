@@ -2,7 +2,7 @@
 -- Evaluated at global scope by the macroScript (PhysiclHubBrowser.mcr); needs PHB_Client.ms loaded first.
 
 -- Shown in the dialog title; bumped with every change (keep the installer's version in step)
-global PHB_version = "1.2.23"
+global PHB_version = "1.2.24"
 
 global PHB_kh
 global PHB_items = #() -- #(title, previewFileId, packageFileId)
@@ -32,6 +32,20 @@ fn PHB_libCategories = PHB_categoriesFor PHB_library
 -- ============================
 -- IMPORT
 -- ============================
+
+-- Links a map to a texture next to the scene by the spec's path \textures\<file> (Asset Tracking
+-- shows "\textures\", as in the reference scenes); if this Max does not resolve it, textures\<file>,
+-- and the full path as the last resort, so the texture never goes missing
+fn PHB_linkRelative map dst = (
+    local n = filenameFromPath dst
+    local ok = false
+    for p in #("\\textures\\" + n, "textures\\" + n) while not ok do (
+        map.filename = p
+        try (ok = (map.bitmap != undefined)) catch ()
+    )
+    if not ok do map.filename = dst
+    ok
+)
 
 -- Copies every bitmap the merged objects use into <scene folder>\textures\ as
 -- <sceneName>-<original file name> and relinks the maps to the copies.
@@ -77,7 +91,7 @@ fn PHB_localizeTextures objs packageDir extraMats:#() = (
                     )
                 )
             )
-            if idx > 0 do map.filename = copiedDst[idx]
+            if idx > 0 do PHB_linkRelative map copiedDst[idx]
         )
     )
     for d in copiedDst do format "Physicl Hub Browser: texture %\n" d
@@ -208,6 +222,13 @@ fn PHB_importAmbient item = (
     )
     select geo
     tex = PHB_localizeTextures geo dir extraMats:#(m)
+    -- relinking reopens the files: data maps (N, R, M, H) read linear again, keeping the \textures\ path
+    for t in (getClassInstances BitmapTexture target:m) where t.name != "D" do try (
+        local rel = t.filename
+        local b = openBitmap rel gamma:1.0
+        b.filename = rel
+        t.bitmap = b
+    ) catch ()
     format "Physicl Hub Browser: imported ambientCG % (% objects)\n" id geo.count
 
     msg = "Imported: " + title + " (ambientCG, CC0)\nPhysical Material, " + tex[1] as string + " textures, " + \

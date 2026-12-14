@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.24
+
+- Imported textures are linked by the spec's path `\textures\<scene>-<file>` (Asset Tracking shows `\textures\`, as in the reference scenes; `textures\<file>` if Max does not resolve that) instead of the full D:\...\textures\ path, so the scene folder can be moved or sent as is. If this Max cannot resolve the relative path (the texture would load as missing), the full path is kept. ambientCG data maps (N, R, M, H) stay linear (gamma 1.0) after the relink.
+
 ## 1.2.23
 
 - New sidebar library "ambientCG": ~2000 CC0 materials read live from the ambientcg.com API (no login, no Hub cards), in categories taken from the asset names (Bricks, Concrete, Wood...). Thumbnails are loaded per category; search covers them too. IMPORT SELECTED downloads the 4K PNG set (4096 px PNG by the spec, ~100-250 MB, cached; the maps are renamed <id>_D/N/R/M/H.png, so next to the scene they become <scene>-<id>_R.png...) and builds a Physical Material by the spec: maps D, N (DirectX normal via Normal Bump), R, M, H, Blur 0.1, displacement 0.005, IOR 1.5. It goes onto the selected objects with a UVW Map (box) of the real size from ambientCG (1 x 1 m if unknown), or, with nothing selected, onto a new 4096 x 4096 mm plane at the origin; textures are copied next to the scene like any import.
