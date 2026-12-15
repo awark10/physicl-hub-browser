@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.25
+
+- Backplates category "Backyard Garden" renamed to "Public Scene" in the sidebar (same Hub folder, same cards).
+
 ## 1.2.24
 
 - Imported textures are linked by the spec's path `\textures\<scene>-<file>` (Asset Tracking shows `\textures\`, as in the reference scenes; `textures\<file>` if Max does not resolve that) instead of the full D:\...\textures\ path, so the scene folder can be moved or sent as is. If this Max cannot resolve the relative path (the texture would load as missing), the full path is kept. ambientCG data maps (N, R, M, H) stay linear (gamma 1.0) after the relink.
