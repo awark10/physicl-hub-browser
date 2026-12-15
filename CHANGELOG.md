@@ -3,7 +3,7 @@
 ## 1.2.26
 
 - Public Scene also shows the card "backplate with pavement example" from the Hub folder "Backplate with pavement temp scene" (a category folder written "folderId#card title" takes just that card).
-- REPLACE BACKGROUND button next to IMPORT SELECTED, shown in Backplates while the scene has a BACKGROUND_GRP. After a confirmation it deletes everything under BACKGROUND_GRP and puts the selected card's BACKGROUND_xx_POS helpers and their children there (offset kept relative to the group), with textures copied next to the scene as on import. The card's file needs the STRUCTURE > BACKGROUND_GRP > BACKGROUND_xx_POS hierarchy; its STRUCTURE / BACKGROUND_GRP copies are not kept.
+- REPLACE BACKGROUND button next to IMPORT SELECTED, shown in Backplates while the scene has a BACKGROUND_GRP. After a confirmation it deletes everything under BACKGROUND_GRP and puts the selected card's BACKGROUND_xx_POS helpers and their children there (offset kept relative to the group), with textures copied next to the scene as on import. The card's file needs the STRUCTURE > BACKGROUND_GRP > BACKGROUND_xx_POS hierarchy; its STRUCTURE / BACKGROUND_GRP copies are not kept. Other groups of the card (TERRAIN_GRP with sidewalk, curb, asphalt) are added under the scene's STRUCTURE only when the scene has no group of that name; an existing one is left untouched.
 
 ## 1.2.25
 

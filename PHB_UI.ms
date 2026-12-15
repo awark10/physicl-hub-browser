@@ -364,6 +364,7 @@ fn PHB_replaceBackground item = (
     local title = item[1]
     local grp = getNodeByName "BACKGROUND_GRP" exact:true
     local dir, maxFiles, maxFile, names, objs, newGrp, kids, old, rel, extra, tex, missing, msg
+    local merged, had, structCopy, sceneStruct, groups, added, skipped, keep
     if grp == undefined do return PHB_importFailed title "The scene has no BACKGROUND_GRP to replace."
     if PHB_kh.ambientId item[3] != undefined do return PHB_importFailed title "Pick a background card (not an ambientCG material)."
     if maxFilePath == "" do
@@ -387,6 +388,8 @@ fn PHB_replaceBackground item = (
 
     -- The old content goes first, so the new nodes keep their names (BACKGROUND_01_POS, not ..._POS001)
     for o in old where isValidNode o do delete o
+    -- Package names the scene already has: those merged copies get renamed (TERRAIN_GRP001)
+    had = for n in names where (getNodeByName n exact:true) != undefined collect n
     try (
         mergeMAXFile maxFile names #select #autoRenameDups
     ) catch (
@@ -408,9 +411,31 @@ fn PHB_replaceBackground item = (
         k.parent = grp
         k.transform = rel * grp.transform
     )
-    -- Everything merged that is not under the scene's group now (STRUCTURE / BACKGROUND_GRP copies)
-    objs = for o in objs where isValidNode o and o != grp and (findItem (PHB_descendants grp) o) > 0 collect o
-    extra = for o in (selection as array) where isValidNode o and findItem objs o == 0 and o != grp collect o
+    -- Other groups of the card (TERRAIN_GRP: sidewalk, curb, asphalt) are added only when the
+    -- scene has none of that name, under the scene's STRUCTURE; an existing one is left as it is
+    merged = objs
+    structCopy = undefined
+    for o in merged where isValidNode o and o.parent == undefined and matchPattern o.name pattern:"STRUCTURE*" while structCopy == undefined do structCopy = o
+    sceneStruct = getNodeByName "STRUCTURE" exact:true
+    if sceneStruct == structCopy do sceneStruct = undefined
+    groups = #()
+    if structCopy != undefined do for c in structCopy.children where c != newGrp do append groups c
+    for o in merged where isValidNode o and o.parent == undefined and o != structCopy and o != newGrp do append groups o
+    added = #()
+    skipped = #()
+    keep = #()
+    for g in groups do (
+        if findItem names g.name > 0 and findItem had g.name == 0 then (
+            if sceneStruct != undefined then g.parent = sceneStruct else g.parent = undefined
+            append added g.name
+            append keep g
+            join keep (PHB_descendants g)
+        ) else append skipped g.name
+    )
+    -- Everything else merged goes: the STRUCTURE / BACKGROUND_GRP copies, groups the scene has
+    objs = for o in (PHB_descendants grp) where findItem merged o > 0 collect o
+    join objs keep
+    extra = for o in merged where isValidNode o and findItem objs o == 0 and o != grp collect o
     for o in extra where isValidNode o do delete o
 
     tex = PHB_localizeTextures objs dir
@@ -419,6 +444,8 @@ fn PHB_replaceBackground item = (
     completeRedraw()
     format "Physicl Hub Browser: background replaced with % (% objects)\n" title objs.count
     msg = "Background replaced: " + title + "\n" + objs.count as string + " objects, " + tex[1] as string + " textures"
+    for n in added do msg += "\nAdded " + n + (if sceneStruct != undefined then " under STRUCTURE" else "")
+    for n in skipped do msg += "\nThe scene already has " + (trimRight n "0123456789") + ": left as it is"
     if missing.count > 0 do (
         msg += "\n\nThese textures were not found:\n"
         for m in missing do msg += m + "\n"
