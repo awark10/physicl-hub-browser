@@ -2,7 +2,7 @@
 -- Evaluated at global scope by the macroScript (PhysiclHubBrowser.mcr); needs PHB_Client.ms loaded first.
 
 -- Shown in the dialog title; bumped with every change (keep the installer's version in step)
-global PHB_version = "1.2.25"
+global PHB_version = "1.2.26"
 
 global PHB_kh
 global PHB_items = #() -- #(title, previewFileId, packageFileId)
@@ -349,6 +349,84 @@ fn PHB_importBackground item runScript:false = (
     true
 )
 
+-- Replace Background: the scene already has a background linked under BACKGROUND_GRP. Everything
+-- under that helper (BACKGROUND_xx_POS and their children) is deleted and the card's own content
+-- under its BACKGROUND_GRP takes its place, offset kept relative to the group, so a moved group
+-- keeps its place. The package's STRUCTURE / BACKGROUND_GRP copies are not kept. Textures are
+-- copied next to the scene like any import.
+fn PHB_descendants n = (
+    local out = #()
+    for c in n.children do (append out c; join out (PHB_descendants c))
+    out
+)
+
+fn PHB_replaceBackground item = (
+    local title = item[1]
+    local grp = getNodeByName "BACKGROUND_GRP" exact:true
+    local dir, maxFiles, maxFile, names, objs, newGrp, kids, old, rel, extra, tex, missing, msg
+    if grp == undefined do return PHB_importFailed title "The scene has no BACKGROUND_GRP to replace."
+    if PHB_kh.ambientId item[3] != undefined do return PHB_importFailed title "Pick a background card (not an ambientCG material)."
+    if maxFilePath == "" do
+        return PHB_importFailed title "Please save the scene first: textures are copied next to the .max file."
+
+    progressStart ("Downloading " + title + "...")
+    dir = PHB_kh.getPackage title item[3] stamp:(if item.count >= 5 and item[5] != undefined then item[5] else "")
+    progressEnd()
+    if dir == undefined do return PHB_importFailed title PHB_kh.lastError
+    maxFiles = PHB_kh.findFiles dir "*.max"
+    if maxFiles.count == 0 do return PHB_importFailed title "The package has no .max file."
+    maxFile = maxFiles[1]
+    for f in maxFiles where matchPattern (getFilenameFile f) pattern:(title + "*") do (maxFile = f; exit)
+    names = getMAXFileObjectNames maxFile
+    if findItem names "BACKGROUND_GRP" == 0 do
+        return PHB_importFailed title "This card's file has no BACKGROUND_GRP, so it cannot replace a background.\nUse IMPORT SELECTED instead."
+
+    old = PHB_descendants grp
+    if not (queryBox ("Replace the background under BACKGROUND_GRP with " + title + "?\n\n" + old.count as string + \
+        " object(s) under BACKGROUND_GRP will be deleted.") title:"Physicl Hub Browser") do return false
+
+    -- The old content goes first, so the new nodes keep their names (BACKGROUND_01_POS, not ..._POS001)
+    for o in old where isValidNode o do delete o
+    try (
+        mergeMAXFile maxFile names #select #autoRenameDups
+    ) catch (
+        return PHB_importFailed title (getCurrentException())
+    )
+    objs = selection as array
+    if objs.count == 0 do return PHB_importFailed title "No objects were merged from the package."
+
+    -- The merged copy of the group (renamed BACKGROUND_GRP001 next to the scene's one)
+    newGrp = undefined
+    for o in objs where o != grp and matchPattern o.name pattern:"BACKGROUND_GRP*" while newGrp == undefined do newGrp = o
+    if newGrp == undefined do (
+        for o in objs where isValidNode o do delete o
+        return PHB_importFailed title "The merged file has no BACKGROUND_GRP."
+    )
+    kids = for c in newGrp.children collect c
+    for k in kids do (
+        rel = k.transform * (inverse newGrp.transform)
+        k.parent = grp
+        k.transform = rel * grp.transform
+    )
+    -- Everything merged that is not under the scene's group now (STRUCTURE / BACKGROUND_GRP copies)
+    objs = for o in objs where isValidNode o and o != grp and (findItem (PHB_descendants grp) o) > 0 collect o
+    extra = for o in (selection as array) where isValidNode o and findItem objs o == 0 and o != grp collect o
+    for o in extra where isValidNode o do delete o
+
+    tex = PHB_localizeTextures objs dir
+    missing = tex[2]
+    select (for o in objs where isValidNode o collect o)
+    completeRedraw()
+    format "Physicl Hub Browser: background replaced with % (% objects)\n" title objs.count
+    msg = "Background replaced: " + title + "\n" + objs.count as string + " objects, " + tex[1] as string + " textures"
+    if missing.count > 0 do (
+        msg += "\n\nThese textures were not found:\n"
+        for m in missing do msg += m + "\n"
+    )
+    messageBox msg title:"Physicl Hub Browser"
+    true
+)
+
 -- Downloads a package of V-Ray render presets (.rps) from Drive and loads the first one into the
 -- production render settings (all categories). The Physicl spec renders with V-Ray 5.10.03.
 fn PHB_applyPreset title fileId stamp:"" = (
@@ -576,6 +654,9 @@ rollout PHB_mainRollout "Physicl Hub Browser" width:1296 height:996
     label lblStatus "" pos:[220,932] width:240
     button btnRefresh "Refresh" pos:[220,949] width:96 height:31
     button btnImport "IMPORT SELECTED" width:240 height:48 pos:[633,937]
+    -- Shown only while the scene has a BACKGROUND_GRP and Backplates is open (tmScene)
+    button btnReplace "REPLACE BACKGROUND" width:240 height:48 pos:[883,937] visible:false
+    timer tmScene interval:1000 active:true
     button btnLogout "Sign out" pos:[1190,949] width:96 height:31
     -- Shown only when the releases sheet lists a newer version (checkUpdate)
     -- .NET button: a MAXScript button cannot have a bigger font or a colour
@@ -595,6 +676,7 @@ rollout PHB_mainRollout "Physicl Hub Browser" width:1296 height:996
         lblStatus.pos = [listX, y + 6]
         btnRefresh.pos = [listX, y + 23]
         btnImport.pos = [listX + (listW - 240) / 2, y + 11]
+        btnReplace.pos = [listX + (listW - 240) / 2 + 250, y + 11]
         btnLogout.pos = [w - 106, y + 23]
         btnUpdate.pos = [10, y + 18] -- under the sidebar, clear of IMPORT on narrow screens
         btnFind.pos = [w - 100, 8]
@@ -1023,6 +1105,25 @@ rollout PHB_mainRollout "Physicl Hub Browser" width:1296 height:996
         macros.run "PHYSICL" "PhysiclHubBrowser"
     )
 
+    -- Replace Background only makes sense for backplates in a scene that already has one linked
+    fn updateReplace = (
+        local show = (not searching) and PHB_kh.libraries[PHB_library][1] == "Backplates" and \
+            (getNodeByName "BACKGROUND_GRP" exact:true) != undefined
+        if btnReplace.visible != show do btnReplace.visible = show
+    )
+
+    fn replaceSelected = (
+        if lvBackgrounds.SelectedItems.Count == 0 do (
+            messageBox "Please select a background first." title:"Info"
+            return false
+        )
+        local idx = (lvBackgrounds.SelectedItems.Item[0]).Index + 1
+        local ok = PHB_replaceBackground galleryItems[idx]
+        if ok == true do PHB_kh.track "asset" galleryItems[idx][1]
+        updateReplace()
+        ok
+    )
+
     fn importSelected = (
         if lvBackgrounds.SelectedItems.Count == 0 do (
             messageBox "Please select an item first." title:"Info"
@@ -1124,6 +1225,8 @@ rollout PHB_mainRollout "Physicl Hub Browser" width:1296 height:996
         )
     )
     on btnImport pressed do importSelected()
+    on btnReplace pressed do replaceSelected()
+    on tmScene tick do (try (updateReplace()) catch ())
     on lvBackgrounds DoubleClick s a do importSelected()
     on lvBackgrounds DrawItem s e do (try (drawItem e) catch (e.DrawDefault = true))
     on btnUpdate Click s e do runUpdate()

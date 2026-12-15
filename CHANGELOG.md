@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.26
+
+- REPLACE BACKGROUND button next to IMPORT SELECTED, shown in Backplates while the scene has a BACKGROUND_GRP. After a confirmation it deletes everything under BACKGROUND_GRP and puts the selected card's BACKGROUND_xx_POS helpers and their children there (offset kept relative to the group), with textures copied next to the scene as on import. The card's file needs the STRUCTURE > BACKGROUND_GRP > BACKGROUND_xx_POS hierarchy; its STRUCTURE / BACKGROUND_GRP copies are not kept.
+
 ## 1.2.25
 
 - Backplates category "Backyard Garden" renamed to "Public Scene" in the sidebar (same Hub folder, same cards).
