@@ -299,7 +299,7 @@ fn PHB_importBackground item runScript:false = (
     if runScript do undo "Add Day Light" on PHB_removeDayLight()
 
     try (
-        mergeMAXFile maxFile toMerge #select #autoRenameDups
+        mergeMAXFile maxFile toMerge #select #autoRenameDups #renameMtlDups
     ) catch (
         return PHB_importFailed title (getCurrentException())
     )
@@ -391,7 +391,7 @@ fn PHB_replaceBackground item = (
     -- Package names the scene already has: those merged copies get renamed (TERRAIN_GRP001)
     had = for n in names where (getNodeByName n exact:true) != undefined collect n
     try (
-        mergeMAXFile maxFile names #select #autoRenameDups
+        mergeMAXFile maxFile names #select #autoRenameDups #renameMtlDups
     ) catch (
         return PHB_importFailed title (getCurrentException())
     )

@@ -1,4 +1,4 @@
-# Changelog
+﻿# Changelog
 
 ## 1.2.26
 
@@ -112,7 +112,7 @@
 
 ## 1.2.0
 
-- New layout: a library sidebar on the left replaces the tab row. Backplates, Decals, Models (Buildings, Grass, Hedges) and Materials (categories from the Hub) — clicking a library shows all of it and opens its sub-items, clicking a sub-item shows that category.
+- New layout: a library sidebar on the left replaces the tab row. Backplates, Decals, Models (Buildings, Grass, Hedges) and Materials (categories from the Hub) вЂ” clicking a library shows all of it and opens its sub-items, clicking a sub-item shows that category.
 - Textures is now called Materials; the Category dropdown is gone (categories live in the sidebar).
 - Search box with Find at the top right: filters the gallery by name as you type.
 - Tool buttons Add Camera, Add Sun, Add Render preset EXTR, Add Render preset PUB (placeholders, "coming soon").
