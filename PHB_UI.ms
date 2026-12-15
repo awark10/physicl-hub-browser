@@ -575,14 +575,19 @@ fn PHB_loadLibrary force:false = (
     local errors = ""
     local loaded = 0
     for f in folders do (
-        local r = PHB_kh.fetchCards f[1]
+        -- "folderId#card title": only that card of the folder
+        local fid = f[1]
+        local only = undefined
+        local k = findString fid "#"
+        if k != undefined do (only = substring fid (k + 1) -1; fid = substring fid 1 (k - 1))
+        local r = PHB_kh.fetchCards fid
         if r[1] == #unauthorized do (
             if not (PHB_ensureLogin()) do return false
-            r = PHB_kh.fetchCards f[1]
+            r = PHB_kh.fetchCards fid
         )
         if r[1] == #ok then (
-            format "Physicl Hub Browser: % folder %: %\n" PHB_kh.libraries[PHB_library][1] f[1] PHB_kh.lastStats
-            for it in r[2] do (it[4] = f[2]; append items it)
+            format "Physicl Hub Browser: % folder %: %\n" PHB_kh.libraries[PHB_library][1] fid PHB_kh.lastStats
+            for it in r[2] where only == undefined or stricmp it[1] only == 0 do (it[4] = f[2]; append items it)
             loaded += 1
         ) else errors += (if PHB_kh.lastError != "" then PHB_kh.lastError else "Session expired") + "\n"
     )
